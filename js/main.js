@@ -1,116 +1,111 @@
 (() => {
-  const COMMISSION = 0.3;
-  
-  const btnBundles = document.getElementById('btnBundles');
-  const btnItems = document.getElementById('btnItems');
-  const btnGamepass = document.getElementById('btnGamepass');
-  const inputId = document.getElementById('inputId');
-  const btnOpen = document.getElementById('btnOpen');
-  const btnCopy = document.getElementById('btnCopy');
-  const btnReset = document.getElementById('btnReset');
-  const linkPreview = document.getElementById('linkPreview');
-  const inputGross = document.getElementById('inputGross');
-  const inputDesiredNet = document.getElementById('inputDesiredNet');
-  const netReceived = document.getElementById('netReceived');
-  const requiredGross = document.getElementById('requiredGross');
-  const previewId = document.getElementById('previewId');
-  const previewType = document.getElementById('previewType');
-  const openRobloxLink = document.getElementById('openRobloxLink');
-
+  const $ = id => document.getElementById(id);
+  const buttons = document.querySelectorAll('[data-mode]');
+  const id = $('inputId');
+  const preview = $('linkPreview');
+  const labels = document.querySelectorAll('[data-t]');
+  const en = Object.fromEntries([...labels].map(el => [el.dataset.t, el.textContent]));
+  const ru = {
+    intro:'Поиск по ID и расчёт комиссии в Robux.',
+    nav:'Поиск по ID', bundles:'Наборы', items:'Предметы', gamepass:'Геймпассы',
+    open:'Открыть', copy:'Копировать', reset:'Сбросить', calc:'Калькулятор комиссии',
+    fee:'Сбор 30%', gross:'Сумма до комиссии', net:'Вы получите',
+    desired:'Хочу получить', required:'Нужная цена', by:'Авторы', collab:'Совместно с'
+  };
+  const names = {items:['Item ID','ID предмета'],bundles:['Bundle ID','ID набора'],gamepass:['Gamepass ID','ID геймпасса']};
   let mode = 'items';
+  let russian = localStorage.getItem('language') === 'ru';
+  let dark = localStorage.getItem('theme') === 'dark';
+  const t = (a,b) => russian ? b : a;
+  let timer;
 
-  function updateModeButtons() {
-    btnBundles.classList.toggle('active', mode === 'bundles');
-    btnItems.classList.toggle('active', mode === 'items');
-    btnGamepass.classList.toggle('active', mode === 'gamepass');
+  function url() {
+    const value = id.value.trim();
+    if (!/^\d+$/.test(value)) return '';
+    const path = {items:'catalog/'+value+'/',bundles:'bundles/'+value+'/bundle',gamepass:'game-pass/'+value};
+    return 'https://www.roblox.com/'+path[mode];
   }
 
-  function buildUrl(mode, id) {
-    if (!id) return null;
-    if (!/^\d+$/.test(id)) return null;
-    switch(mode) {
-      case 'bundles': return `https://www.roblox.com/bundles/${id}/bundle`;
-      case 'items': return `https://www.roblox.com/catalog/${id}/`;
-      case 'gamepass': return `https://www.roblox.com/game-pass/${id}`;
-      default: return null;
+  function updatePreview(validate = false) {
+    clearTimeout(timer);
+    $('btnCopy').querySelector('span').textContent = t(en.copy,ru.copy);
+    const link = url();
+    const invalid = !link && (validate || !!id.value.trim());
+    preview.parentElement.classList.toggle('error',invalid);
+    id.setAttribute('aria-invalid',String(invalid));
+    preview.textContent = invalid ? t('Enter a numeric ID','Введите числовой ID') :
+      link || t('Link preview will appear here','Здесь появится ссылка');
+    preview.title = link;
+    if (validate && invalid) id.focus();
+    return link;
+  }
+
+  function render() {
+    $('artwork').title = t('View artwork','Посмотреть изображение');
+    $('closePoster').setAttribute('aria-label',t('Close','Закрыть'));
+    document.documentElement.lang = t('en','ru');
+    document.documentElement.classList.toggle('dark',dark);
+    $('theme').querySelector('use').setAttribute('href',dark?'#sun':'#moon');
+    $('theme').title = dark ? t('Light mode','Светлая тема') : t('Dark mode','Тёмная тема');
+    $('theme').setAttribute('aria-label',$('theme').title);
+    $('language').querySelector('span').textContent = t('EN','RU');
+    $('language').title = t('На русский','Switch to English');
+    labels.forEach(el => el.textContent = (russian ? ru : en)[el.dataset.t]);
+    buttons.forEach(btn => btn.setAttribute('aria-pressed',String(btn.dataset.mode === mode)));
+    const [english, russianName] = names[mode];
+    $('idLabel').textContent = t(english,russianName);
+    id.placeholder = t('Enter '+english,'Введите '+russianName);
+    updatePreview();
+  }
+
+  buttons.forEach(btn => btn.onclick = () => { mode = btn.dataset.mode; render(); });
+  $('language').onclick = () => {
+    russian = !russian;
+    localStorage.setItem('language',t('en','ru'));
+    render();
+  };
+  $('theme').onclick = () => {
+    dark = !dark;
+    localStorage.setItem('theme',dark?'dark':'light');
+    render();
+  };
+  id.oninput = () => updatePreview();
+  document.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const link = updatePreview(true);
+    if (link) window.open(link,'_blank','noopener');
+  };
+  $('btnReset').onclick = () => {
+    id.value = '';
+    updatePreview();
+    id.focus();
+  };
+  $('btnCopy').onclick = async () => {
+    const link = updatePreview(true);
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      $('btnCopy').querySelector('span').textContent = t('Copied!','Скопировано!');
+      timer = setTimeout(() => updatePreview(),1800);
+    } catch {
+      window.getSelection().selectAllChildren(preview);
+      $('btnCopy').querySelector('span').textContent = t('Copy manually','Скопируйте вручную');
     }
-  }
+  };
 
-  function updatePreview() {
-    const id = inputId.value.trim();
-    const url = buildUrl(mode, id);
-    linkPreview.textContent = url ? `Preview link: ${url}` : 'Preview link: —';
-    previewId.textContent = `ID: ${id || '—'}`;
-    previewType.textContent = `Type: ${mode}`;
-    openRobloxLink.href = url || '#';
-  }
+  $('artwork').onclick = () => $('poster').showModal();
+  $('poster').onclick = e => { if (e.target === $('poster')) $('poster').close(); };
 
-  function updateCommission() {
-    const gross = parseFloat(inputGross.value);
-    if (isNaN(gross) || gross < 0) {
-      netReceived.textContent = '—';
-    } else {
-      const net = gross * (1 - COMMISSION);
-      netReceived.textContent = `${Math.round(net)} Robux`;
+  function bindAmount(input, output, calculate) {
+    function refresh() {
+      const amount = $(input).valueAsNumber;
+      const result = calculate(amount);
+      $(output).textContent = amount >= 0 && Number.isSafeInteger(result) ? result+' Robux' : '—';
     }
-
-
-    const desiredNetVal = parseFloat(inputDesiredNet.value);
-    if (isNaN(desiredNetVal) || desiredNetVal < 0) {
-      requiredGross.textContent = '—';
-    } else {
-      const grossNeeded = desiredNetVal / (1 - COMMISSION);
-      requiredGross.textContent = `${Math.round(grossNeeded)} Robux`;
-    }
+    $(input).oninput = refresh;
+    refresh();
   }
-
-  btnBundles.addEventListener('click', () => {
-    mode = 'bundles';
-    updateModeButtons();
-    updatePreview();
-  });
-
-  btnItems.addEventListener('click', () => {
-    mode = 'items';
-    updateModeButtons();
-    updatePreview();
-  });
-
-  btnGamepass.addEventListener('click', () => {
-    mode = 'gamepass';
-    updateModeButtons();
-    updatePreview();
-  });
-
-  inputId.addEventListener('input', updatePreview);
-
-  btnOpen.addEventListener('click', () => {
-    const url = buildUrl(mode, inputId.value.trim());
-    if (url) window.open(url, '_blank', 'noopener');
-    else alert('Please enter a valid numeric ID.');
-  });
-
-  btnCopy.addEventListener('click', () => {
-    const url = buildUrl(mode, inputId.value.trim());
-    if (!url) return alert('Please enter a valid numeric ID.');
-    navigator.clipboard.writeText(url)
-      .then(() => alert('Link copied to clipboard!'))
-      .catch(() => alert('Failed to copy.'));
-  });
-
-  btnReset.addEventListener('click', () => {
-    inputId.value = '';
-    updatePreview();
-  });
-
-  inputGross.addEventListener('input', updateCommission);
-  inputDesiredNet.addEventListener('input', updateCommission);
-
-  document.addEventListener('contextmenu', e => e.preventDefault());
-  document.addEventListener('dragstart', e => e.preventDefault());
-
-  updateModeButtons();
-  updatePreview();
-  updateCommission();
+  bindAmount('inputGross','netReceived',gross => Math.floor(gross * 7 / 10));
+  bindAmount('inputDesiredNet','requiredGross',net => Math.ceil(net * 10 / 7));
+  render();
 })();
-
