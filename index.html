@@ -27,7 +27,14 @@
 <header><div class="wrap bar">
   <div class="brand"><i></i>Roblox Tools</div>
   <nav><button id="language"><svg><use href="#globe"/></svg><span>EN</span></button>
-  <button id="theme" aria-label="Dark mode"><svg><use href="#moon"/></svg></button></nav>
+  <div class="themeSwitch">
+    <button id="theme" aria-label="Theme" aria-controls="themes" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c1.7 0 2.4-1.6 1.5-2.9-1.5-2.3-.2-4.1 2.3-4.1H18c2.6 0 4-1.7 4-4.1C22 6 17 2 12 2Z"/><g fill="currentColor" stroke="none"><circle cx="6.5" cy="12" r="1.4"/><circle cx="9" cy="7.5" r="1.4"/><circle cx="14" cy="6.8" r="1.4"/><circle cx="17.8" cy="10" r="1.4"/></g></svg>
+    </button>
+    <div id="themes" role="group" aria-labelledby="themeTitle" hidden>
+      <strong id="themeTitle"></strong>
+    </div>
+  </div></nav>
 </div></header>
 <main>
   <div class="hero wrap">

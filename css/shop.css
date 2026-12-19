@@ -1,7 +1,7 @@
 [hidden]{display:none!important}
 .toolnav {display:flex;gap:4px;padding:5px;border-radius:17px;background:var(--paper);box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:20px}
 .toolnav button {flex:1;height:44px;color:var(--muted);font-size:15px}
-.toolnav button[aria-current=page]{background:#126bef;color:white}
+.toolnav button[aria-current=page]{background:var(--primary);color:white}
 .toolnav svg {width:18px}
 .hero {height:216px}
 .hero img {max-height:100%;object-fit:contain}
@@ -13,7 +13,7 @@
 #shop .hint,.resultInfo {font-size:14px;line-height:1.55;color:var(--muted);margin:12px 0 0}
 #shop .actions {margin-top:20px;flex-wrap:wrap}
 #shop .actions button {padding:0 12px;min-width:120px}
-#shop .actions button:first-child {background:#126bef;color:white}
+#shop .actions button:first-child {background:var(--primary);color:white}
 #shop .primary {margin:0}
 #shop .tabs {margin:0 0 20px}
 #shop pre {font:inherit;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
