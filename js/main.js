@@ -1,3 +1,13 @@
+window.parseGamepass=function(text){
+  const value=text.trim();
+  if(/^[1-9]\d{0,15}$/.test(value))return value;
+  try{
+    const parsed=new URL(/^https?:\/\//i.test(value)?value:'https://'+value);
+    if(parsed.origin===location.origin&&parsed.pathname===location.pathname)return parsed.hash.match(/^#check\/([1-9]\d{0,15})$/)?.[1];
+    if(!['roblox.com','www.roblox.com','create.roblox.com'].includes(parsed.hostname))return;
+    return parsed.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:game-pass|dashboard\/creations\/experiences\/\d+\/passes)\/([1-9]\d{0,15})(?:\/|$)/i)?.[1];
+  }catch{return;}
+};
 (() => {
   const $ = id => document.getElementById(id);
   const buttons = document.querySelectorAll('[data-mode]');
@@ -30,8 +40,9 @@
   let timer;
 
   function url() {
-    const value = id.value.trim();
-    if (!/^\d+$/.test(value)) return '';
+    const value = mode==='gamepass'?window.parseGamepass(id.value):id.value.trim();
+    if (!value||!/^\d+$/.test(value)) return '';
+    if(mode==='gamepass'&&location.hostname.endsWith('.github.io'))return new URL('#check/'+value,location.href).href;
     const path = {items:'catalog/'+value+'/',bundles:'bundles/'+value+'/bundle',gamepass:'game-pass/'+value};
     return 'https://www.roblox.com/'+path[mode];
   }
@@ -43,7 +54,7 @@
     const invalid = !link && (validate || !!id.value.trim());
     preview.parentElement.classList.toggle('error',invalid);
     id.setAttribute('aria-invalid',String(invalid));
-    preview.textContent = invalid ? t('Enter a numeric ID','Введите числовой ID') :
+    preview.textContent = invalid ? mode==='gamepass'?t('Enter an ID or pass link','Введите ID или ссылку на геймпасс'):t('Enter a numeric ID','Введите числовой ID') :
       link || t('Link preview will appear here','Здесь появится ссылка');
     preview.title = link;
     if (validate && invalid) id.focus();
@@ -61,7 +72,8 @@
     buttons.forEach(btn => btn.setAttribute('aria-pressed',String(btn.dataset.mode === mode)));
     const [english, russianName] = names[mode];
     $('idLabel').textContent = t(english,russianName);
-    id.placeholder = t('Enter '+english,'Введите '+russianName);
+    id.inputMode=mode==='gamepass'?'text':'numeric';
+    id.placeholder = mode==='gamepass'?t('ID or link','ID или ссылка'):t('Enter '+english,'Введите '+russianName);
     updatePreview();
   }
 
@@ -123,7 +135,8 @@
   document.querySelector('form').onsubmit = event => {
     event.preventDefault();
     const link = updatePreview(true);
-    if (link) window.open(link,'_blank','noopener');
+    if(link&&mode==='gamepass')location.hash='check/'+window.parseGamepass(id.value);
+    else if(link)window.open(link,'_blank','noopener');
   };
   $('btnReset').onclick = () => {
     id.value = '';

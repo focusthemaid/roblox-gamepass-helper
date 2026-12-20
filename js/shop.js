@@ -85,7 +85,7 @@
       heading(5,t('Price list preview','Прайс для клиентов'))+'<canvas id="card" width="1000" height="940"></canvas>');
     const refresh=()=>{
       const rows=names().map((name,i)=>[name,money(itemPrice(i))]);
-      draw(t('Accessory prices','Прайс на аксессуары'),rows,'@focusthemaid x Vetal',true);
+      drawPriceList(t('Accessory prices','Прайс на аксессуары'),rows,'@focusthemaid x Vetal');
       $('fallback').replaceChildren();
     };
     floors.forEach((min,i)=>{
@@ -135,7 +135,8 @@
   const amount = () => /^\d{1,8}$/.test(state.amount)&&+state.amount<=1e7 ? +state.amount : 0;
   const gross = net => Math.ceil(net*10/7);
   const price = n => money(Math.round(n*Math.round(rate()*100)/1000)/100);
-  const passId = text => text.trim().match(/^(?:https?:\/\/(?:www\.)?roblox\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?game-pass\/)?([1-9]\d{0,15})(?:[/?#].*)?$/i)?.[1];
+  const passId=window.parseGamepass;
+  const cardLink=id=>new URL('#check/'+id,location.href).href;
   const link = id => 'https://www.roblox.com/game-pass/'+id;
   let current, run=0, controller, selected;
   function go(page) {
@@ -160,6 +161,8 @@
   }
   function render(){
     current=location.hash.slice(1);
+    const shared=current.match(/^check\/([1-9]\d{0,15})$/);
+    if(shared){current='check';state.checkId=shared[1];}
     if(!pages.includes(current))current='home';
     controller?.abort();
     run++;
@@ -475,9 +478,9 @@
       }
       const title=t('Order','Заказ')+' #'+state.reference.trim();
       const disclaimer=t('Order summary · Not proof of payment','Детали заказа · Не подтверждает оплату');
-      text=['Vetal Shop · '+title,dateLabel(draft.date)+' · '+stages()[draft.stage],draft.due?t('Due ','Срок до ')+dateLabel(draft.due):'',...rows.map(([k,v,detail])=>k+': '+(detail?detail+' = ':'')+v),id?link(id):'','',disclaimer].join('\n');
+      text=['Vetal Shop · '+title,dateLabel(draft.date)+' · '+stages()[draft.stage],draft.due?t('Due ','Срок до ')+dateLabel(draft.due):'',...rows.map(([k,v,detail])=>k+': '+(detail?detail+' = ':'')+v),id?link(id):'',id&&staticSite?cardLink(id):'','',disclaimer].join('\n');
       if(!png)$('message').textContent=text;
-      else draw(title+' · '+dateLabel(draft.date)+' · '+stages()[draft.stage],rows,disclaimer);
+      else receipt(title,rows,disclaimer);
     }
     if(acc)editLines(refresh);
     bind(refresh);
@@ -492,14 +495,59 @@
       }
     };
   }
-  function draw(title,rows,disclaimer,list=false){
+  function receipt(title,rows,disclaimer){
+    const canvas=$('card'),c=canvas.getContext('2d');
+    const body=rows.slice(1,-1);
+    const height=574+body.reduce((n,r)=>n+(r[2]?126:86),0);
+    canvas.height=height;
+    const gradient=c.createLinearGradient(0,0,1000,360);
+    gradient.addColorStop(0,'#071b38');gradient.addColorStop(.65,'#144b9e');gradient.addColorStop(1,'#553276');
+    c.fillStyle=gradient;c.fillRect(0,0,1000,height);
+    const rect=(x,y,w,h,r,fill)=>{
+      c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
+    };
+    function label(value,x,y,size,color,max,align='left',weight=600){
+      c.fillStyle=color;c.textAlign=align;c.font=weight+' '+size+'px "Segoe UI",sans-serif';
+      c.fillText(value,x,y,max);
+    }
+    const logo=document.querySelector('#artwork img');
+    if(logo.naturalWidth){
+      c.save();c.beginPath();c.roundRect(54,46,104,104,20);c.clip();c.drawImage(logo,54,46,104,104);c.restore();
+    }else logo.addEventListener('load',()=>{if($('card')===canvas)receipt(title,rows,disclaimer);},{once:true});
+    label('Vetal Shop',182,92,45,'white',485);
+    label(title,182,137,29,'#d3e5ff',500);
+    const stage=draft.stage;
+    const [bg,fg]=[['#fff0cb','#885412'],['#daeaff','#144fbc'],['#d4fae7','#106541'],['#ffe2e8','#a72749']][stage];
+    rect(710,64,235,62,31,bg);
+    label(stages()[stage],827,105,28,fg,213,'center');
+    rect(32,190,936,height-278,30,'#fff');
+    const ink='#102442',muted='#516680';
+    label(rows[0][0],70,250,26,muted,380);
+    label(t('Order date','Дата заказа'),930,250,26,muted,380,'right');
+    label(rows[0][1],70,300,36,ink,540);
+    label(dateLabel(draft.date),930,300,33,ink,315,'right');
+    let y=338;
+    for(const [key,value,detail] of body){
+      rect(70,y,860,2,1,'#dee7f3');
+      label(key,70,y+54,31,detail?ink:muted,detail?555:390);
+      label(value,930,y+54,34,ink,detail?285:440,'right');
+      if(detail)label(detail,70,y+96,29,muted,815,'left',450);
+      y+=detail?126:86;
+    }
+    rect(56,y+4,888,118,20,'#e9f3ff');
+    label(rows.at(-1)[0],84,y+77,36,ink,250);
+    label(rows.at(-1)[1],906,y+81,52,'#095cc5',560,'right',700);
+    label(disclaimer,500,height-34,26,'#f1f6ff',900,'center',450);
+  }
+
+  function drawPriceList(title,rows,disclaimer){
     const c=$('card').getContext('2d');
     const g=c.createLinearGradient(0,0,1000,320);
     g.addColorStop(0,'#091830');g.addColorStop(.7,'#104594');g.addColorStop(1,'#461f50');
     c.fillStyle=g;c.fillRect(0,0,1000,940);
     const logo=document.querySelector('#artwork img');
     if(logo.naturalWidth)c.drawImage(logo,52,48,128,128);
-    else logo.addEventListener('load',()=>{if($('card')?.getContext('2d')===c)draw(title,rows,disclaimer,list);},{once:true});
+    else logo.addEventListener('load',()=>{if($('card')?.getContext('2d')===c)drawPriceList(title,rows,disclaimer);},{once:true});
     function line(str,x,y,size,color,align='left',max=690){
       c.textAlign=align;c.fillStyle=color;c.font='600 '+size+'px "Segoe UI",sans-serif';
       c.fillText(str,x,y,max);
@@ -507,18 +555,7 @@
     line('Vetal Shop',210,104,54,'white');
     line(title,210,157,32,'#c7ddff');
     c.fillStyle='#f6f9ff';c.beginPath();c.roundRect(32,220,936,610,32);c.fill();
-    const cartReceipt=!list&&rows.length<6;
-    rows.forEach(([k,v,detail],i)=>{
-      if(cartReceipt){
-        const last=i===rows.length-1;
-        const y=i===0?288:last?786:360+(i-.5)*325/(rows.length-2);
-        line(k,72,y,detail?30:34,'#506384','left',570);
-        line(v,928,y,last?48:36,last?'#0865dc':'#101d35','right',detail?275:550);
-        if(detail)line(detail,72,y+38,27,'#607696');
-        if(!i||last){c.fillStyle='#d9e3f2';c.fillRect(72,i?715:320,856,2);}
-        return;
-      }
-      if(list){
+    rows.forEach(([k,v],i)=>{
         const y=332+i*200;
         line('0'+(i+1),74,y,28,'#176bf0');
         const parts=k.split(' на самостоятельный ');
@@ -526,21 +563,76 @@
         if(parts.length>1)line('на самостоятельный выпуск',145,y+45,31,'#536784','left',460);
         line(v,925,y,49,'#0865dc','right',300);
         if(i<2){c.fillStyle='#d9e3f2';c.fillRect(72,y+85,856,2);}
-        return;
-      }
-      const y=299+i*96;
-      line(k,72,y,31,'#506384','left',360);
-      line(v,928,y,i===5?49:37,i===5?'#0865dc':'#101d35','right',475);
-      if(i<5){c.fillStyle='#d9e3f2';c.fillRect(72,y+36,856,2);}
     });
     line(disclaimer,500,898,29,'#dae9ff','center',900);
   }
   let checkedPrice, fromFinder='';
+  // Pages has no Node server. Only public identifiers are sent to RoProxy.
+  const staticSite=location.hostname.endsWith('.github.io')||location.protocol==='file:';
+  async function publicLookup(type,q,cursor,signal){
+    async function json(host,path,body){
+      const response=await fetch('https://'+host+'.roproxy.com/'+path,{
+        credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+        signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),
+        ...(body?{method:'POST',body:JSON.stringify(body)}:{})
+      });
+      if(!response.ok)throw new Error(String(response.status));
+      return response.json();
+    }
+    if(type==='user'){
+      if(!/^@?[a-zA-Z0-9_]{1,20}$/.test(q))throw new Error('400');
+      if(/^\d+$/.test(q))return json('users','v1/users/'+q);
+      const name=q.replace(/^@/,'');
+      let user;
+      try{
+        const result=await json('users','v1/usernames/users',{usernames:[name],excludeBannedUsers:true});
+        user=result.data?.[0];
+      }catch(error){
+        if(signal.aborted||error.message==='429')throw error;
+        const result=await json('users','v1/users/search?keyword='+encodeURIComponent(name)+'&limit=10');
+        user=result.data?.find(u=>u.name.toLowerCase()===name.toLowerCase());
+      }
+      if(!user?.id)throw new Error('404');
+      return user;
+    }
+    if(!/^[1-9]\d{0,15}$/.test(q)||cursor.length>2048)throw new Error('400');
+    const token=encodeURIComponent(cursor);
+    if(type==='games'){
+      const result=await json('games','v2/users/'+q+'/games?accessFilter=Public&limit=10&sortOrder=Desc&cursor='+token);
+      return {games:result.data,next:result.nextPageCursor};
+    }
+    const base='game-passes/v1/';
+    if(type==='passes'){
+      const result=await json('apis',base+'universes/'+q+'/game-passes?passView=Full&pageSize=50&pageToken='+token);
+      return {passes:result.gamePasses,next:result.nextPageToken};
+    }
+    if(type==='check'){
+      const [pass,thumb]=await Promise.all([
+        json('apis',base+'game-passes/'+q+'/product-info'),
+        json('thumbnails','v1/game-passes?gamePassIds='+q+'&size=150x150&format=Png&isCircular=false').catch(()=>null)
+      ]);
+      if(!pass.Name||String(pass.TargetId)!==String(q))throw new Error('404');
+      const image=thumb?.data?.[0]?.imageUrl;
+      return {name:pass.Name,creator:pass.Creator?.Name,price:pass.PriceInRobux,isForSale:pass.IsForSale,
+        image:typeof image==='string'&&image.startsWith('https://tr.rbxcdn.com/')?image:null};
+    }
+    throw new Error('404');
+  }
   async function get(type,q,cursor=''){
+    if(staticSite){
+      if(type==='market'){
+        const data=await fetch('https://www.cbr-xml-daily.ru/daily_json.js',{credentials:'omit',signal:AbortSignal.timeout(8000)}).then(r=>r.json());
+        if(!Number.isFinite(data.Valute?.USD?.Value)||!Number.isFinite(data.Valute?.EUR?.Value))throw new Error('FX');
+        return {fx:{RUB:1,USD:data.Valute.USD.Value,EUR:data.Valute.EUR.Value},date:data.Date.slice(0,10)};
+      }
+      return publicLookup(type,q,cursor,controller.signal);
+    }
     const response=await fetch('/api/'+type+'?'+new URLSearchParams({q,cursor}),{signal:type==='market'?undefined:controller.signal});
     if(!response.ok)throw new Error(String(response.status));
     return response.json();
   }
+
+
   function lookup(){
     const find=current==='find', key=find?'player':'checkId';
     grid(heading(find?2:1,find?t('Gamepass Finder','Поиск геймпассов'):t('Gamepass Checker','Проверка геймпасса'))+
@@ -555,6 +647,12 @@
       $('status').textContent='';
     });
     $('status').textContent=find?t('Enter a Roblox username to start.','Введите ник Roblox для поиска.'):t('Paste a Roblox gamepass link or its ID.','Вставьте ссылку на геймпасс или его ID.');
+    if(staticSite){
+      const notice=document.createElement('div');
+      notice.className='hint';
+      notice.textContent=t('Public Roblox lookups use RoProxy.','Запросы публичных данных Roblox проходят через RoProxy.');
+      $('search').after(notice);
+    }
     const form=$('search');
     form.onsubmit=async e=>{
       e.preventDefault();
@@ -576,6 +674,10 @@
         if(!find){
           const id=passId(q);
           if(!id)throw new Error('400');
+          if(staticSite)history.replaceState(null,'',cardLink(id));
+          const direct=document.createElement('a');
+          direct.className='passlink';direct.textContent=t('Open on Roblox ↗','Открыть в Roblox ↗');
+          direct.href=link(id);direct.target='_blank';direct.rel='noopener noreferrer';output.append(direct);
           const p=await get('check',id);
           if(session!==run)return;
           status.textContent=p.isForSale?t('On sale','В продаже'):t('Off sale','Не продаётся');
@@ -588,8 +690,13 @@
             const n=Math.floor(p.price*7/10);
             record(output,p.price+' Robux',t('After 30% fee','После комиссии 30%')+' · '+n+' Robux',n?createLabel():'',()=>startOrder(n,id,fromFinder===id?state.player.replace(/^@/,''):''));
           }
-          const a=document.createElement('a');
-          a.className='passlink';a.textContent=t('Open on Roblox ↗','Открыть в Roblox ↗');a.href=link(id);a.target='_blank';a.rel='noopener';output.append(a);
+          const links=document.createElement('div');
+          links.className='passLinks';
+          const share=document.createElement('a');
+          share.href=cardLink(id);share.textContent=t('Card link ↗','Ссылка на карточку ↗');
+          share.target='_blank';share.rel='noopener';
+          direct.className='';
+          links.append(direct,share);output.append(links);
           return;
         }
         const user=await get('user',q);
@@ -610,11 +717,16 @@
                   for(const p of data.passes){
                     found++;
                     const price=p.isForSale?(p.price!=null?p.price+' R$':'—'):t('Off sale','Не продаётся');
-                    record(output,p.name,game.name+' · '+price,t('Check','Проверить'),()=>{
+                    if(!/^[1-9]\d{0,15}$/.test(p.id))continue;
+                    const passRow=record(output,p.name,game.name+' · '+price,t('Check','Проверить'),()=>{
                       state.player=user.name;
                       state.checkId=fromFinder=String(p.id);
                       go('check');
                     });
+                    const passAnchor=document.createElement('a');
+                    passAnchor.href=cardLink(p.id);
+                    passAnchor.textContent='#'+p.id+' ↗';passAnchor.target='_blank';passAnchor.rel='noopener';
+                    passRow.firstElementChild.append(passAnchor);
                   }
                   next=data.next;
                 }while(next && session===run);

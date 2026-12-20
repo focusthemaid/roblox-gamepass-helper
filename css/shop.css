@@ -116,3 +116,5 @@
   #shop .cartTop select {font-size:13px}
   .cartBottom strong {font-size:18px}
 }
+.passLinks {display:flex;gap:18px;flex-wrap:wrap;margin-top:18px;color:var(--accent);font-size:15px}
+#results .record a {font-size:13px;margin-top:6px;color:var(--accent)}
