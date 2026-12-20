@@ -85,7 +85,7 @@
       heading(5,t('Price list preview','Прайс для клиентов'))+'<canvas id="card" width="1000" height="940"></canvas>');
     const refresh=()=>{
       const rows=names().map((name,i)=>[name,money(itemPrice(i))]);
-      drawPriceList(t('Accessory prices','Прайс на аксессуары'),rows,'@focusthemaid x Vetal');
+      drawCard(rows);
       $('fallback').replaceChildren();
     };
     floors.forEach((min,i)=>{
@@ -104,7 +104,7 @@
       floors.forEach((v,i)=>{accessories[i]=v;localStorage.removeItem('accessory'+i);});
       render();
     };
-    $('saveList').onclick=()=>savePNG('Vetal-Shop-'+currency,'fallback');
+    $('saveList').onclick=()=>savePNG('Vetal-Accessories-'+currency,'fallback');
     refresh();
   }
   function savePNG(filename,node){
@@ -219,16 +219,26 @@
   }
   function prices(){
     const plus=category==='plus';
+    const packages=[100,250,500,1000,2500,5000];
     grid(heading(3,method()+t(' transfer',' · Перевод Robux'))+
       '<div class="fields">'+rateField()+amountField()+'</div>'+rateNote()+
       '<div class="total">'+(plus?t('Direct transfer','Без комиссии'):t('Gamepass price','Цена геймпасса'))+'<b id="gross"></b></div><div class="total">'+t('Total','Итого')+'<strong id="sum"></strong></div>'+
-      '<div class="actions"><button id="create">'+createLabel()+'</button></div>',
+      '<div class="actions"><button id="create">'+createLabel()+'</button><button id="saveList">'+t('Save PNG','Скачать PNG')+'</button></div><div id="fallback" role="status" class="hint"></div>'+
+      '<div id="pricePreview" hidden><h3>'+t('Price list preview','Прайс для клиентов')+'</h3><canvas id="card"></canvas></div>',
       heading(1,t('Robux packages','Пакеты Robux'))+'<div id="packages"></div>');
     bind(()=>{
       $('gross').textContent=amount()?(plus?amount():gross(amount()))+' R$':'—';
       $('sum').textContent=amount()&&rate()?price(amount()):'—';
       $('packages').replaceChildren();
-      for(const n of [100,250,500,1000,2500,5000]){
+      $('fallback').replaceChildren();
+      $('pricePreview').hidden=!rate();
+      if(rate()){
+        const rows=packages.map(n=>[n.toLocaleString(t('en-US','ru-RU'))+' R$',price(n),gross(n).toLocaleString(t('en-US','ru-RU'))+' R$']);
+        drawCard(rows);
+      }else{
+        $('fallback').textContent=t('Set your rate to preview and download the price list.','Введите свой курс для просмотра и скачивания прайса.');
+      }
+      for(const n of packages){
         record($('packages'),n+' Robux',plus?t('No fee','Без комиссии'):t('Pass price','Геймпасс')+' · '+gross(n)+' R$',rate()?price(n):t('Select','Выбрать'),()=>{
           state.amount=String(n);
           render();
@@ -236,6 +246,10 @@
         });
       }
     });
+    $('saveList').onclick=()=>{
+      if(!rate()){$('rate').focus();return;}
+      savePNG('Vetal-'+(plus?'Roblox-Plus':'Gamepass')+'-'+currency,'fallback');
+    };
     $('create').onclick=()=>amount()?startOrder(amount()):$('amount').focus();
   }
   const historyKey='vetal.orders.v1';
@@ -480,7 +494,7 @@
       const disclaimer=t('Order summary · Not proof of payment','Детали заказа · Не подтверждает оплату');
       text=['Vetal Shop · '+title,dateLabel(draft.date)+' · '+stages()[draft.stage],draft.due?t('Due ','Срок до ')+dateLabel(draft.due):'',...rows.map(([k,v,detail])=>k+': '+(detail?detail+' = ':'')+v),id?link(id):'',id&&staticSite?cardLink(id):'','',disclaimer].join('\n');
       if(!png)$('message').textContent=text;
-      else receipt(title,rows,disclaimer);
+      else drawCard(rows,{title,disclaimer});
     }
     if(acc)editLines(refresh);
     bind(refresh);
@@ -495,77 +509,123 @@
       }
     };
   }
-  function receipt(title,rows,disclaimer){
-    const canvas=$('card'),c=canvas.getContext('2d');
-    const body=rows.slice(1,-1);
-    const height=574+body.reduce((n,r)=>n+(r[2]?126:86),0);
-    canvas.height=height;
-    const gradient=c.createLinearGradient(0,0,1000,360);
-    gradient.addColorStop(0,'#071b38');gradient.addColorStop(.65,'#144b9e');gradient.addColorStop(1,'#553276');
-    c.fillStyle=gradient;c.fillRect(0,0,1000,height);
-    const rect=(x,y,w,h,r,fill)=>{
-      c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
-    };
-    function label(value,x,y,size,color,max,align='left',weight=600){
-      c.fillStyle=color;c.textAlign=align;c.font=weight+' '+size+'px "Segoe UI",sans-serif';
-      c.fillText(value,x,y,max);
+  // One canvas layout for customer price lists and order summaries.
+  function drawCard(rows,order=null){
+    const canvas=$('card'), c=canvas.getContext('2d');
+    const list=!order, acc=category==='accessories', plus=category==='plus';
+    const ink='#10223c',muted='#52667f';
+    const [accent,glow,tint]=acc?['#5942ce','#7539ec','#efeaff']:
+      plus?['#007367','#00a894','#dcf8f2']:['#105bce','#1677ef','#e4efff'];
+    const content=list?rows:rows.slice(1,-1);
+    const rowHeight=list?(acc?149:108):(acc?128:91);
+    const start=list?367:427;
+    const cut=start+content.length*rowHeight+14;
+    const footerHeight=list?202:110;
+    const height=cut+(list?86:162)+footerHeight;
+    canvas.width=1080;canvas.height=height;
+    function rect(x,y,w,h,r,color){
+      c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill();
     }
+    function text(value,x,y,size,color,max,align='left',weight=600){
+      c.textAlign=align;c.fillStyle=color;
+      c.font=weight+' '+size+'px "Segoe UI",Arial,sans-serif';
+      c.fillText(String(value),x,y,max);
+    }
+    const bg=c.createLinearGradient(0,height*.55,1080,0);
+    bg.addColorStop(0,'#08192f');bg.addColorStop(.55,'#123360');bg.addColorStop(1,glow);
+    c.fillStyle=bg;c.fillRect(0,0,1080,height);
+    c.save();c.translate(888,117);c.rotate(.32);
+    for(let i=0;i<5;i++){
+      const side=130+i*86;
+      c.lineWidth=i===0?38:2;
+      c.strokeStyle=i===0?'#ffffff24':'#ffffff2b';
+      c.beginPath();c.roundRect(-side/2,-side/2,side,side,18+i*8);c.stroke();
+    }
+    c.restore();
     const logo=document.querySelector('#artwork img');
+    rect(55,46,102,102,25,'#ffffff55');
     if(logo.naturalWidth){
-      c.save();c.beginPath();c.roundRect(54,46,104,104,20);c.clip();c.drawImage(logo,54,46,104,104);c.restore();
-    }else logo.addEventListener('load',()=>{if($('card')===canvas)receipt(title,rows,disclaimer);},{once:true});
-    label('Vetal Shop',182,92,45,'white',485);
-    label(title,182,137,29,'#d3e5ff',500);
-    const stage=draft.stage;
-    const [bg,fg]=[['#fff0cb','#885412'],['#daeaff','#144fbc'],['#d4fae7','#106541'],['#ffe2e8','#a72749']][stage];
-    rect(710,64,235,62,31,bg);
-    label(stages()[stage],827,105,28,fg,213,'center');
-    rect(32,190,936,height-278,30,'#fff');
-    const ink='#102442',muted='#516680';
-    label(rows[0][0],70,250,26,muted,380);
-    label(t('Order date','Дата заказа'),930,250,26,muted,380,'right');
-    label(rows[0][1],70,300,36,ink,540);
-    label(dateLabel(draft.date),930,300,33,ink,315,'right');
-    let y=338;
-    for(const [key,value,detail] of body){
-      rect(70,y,860,2,1,'#dee7f3');
-      label(key,70,y+54,31,detail?ink:muted,detail?555:390);
-      label(value,930,y+54,34,ink,detail?285:440,'right');
-      if(detail)label(detail,70,y+96,29,muted,815,'left',450);
-      y+=detail?126:86;
+      c.save();c.beginPath();c.roundRect(58,49,96,96,22);c.clip();c.drawImage(logo,58,49,96,96);c.restore();
+    }else logo.addEventListener('load',()=>{if($('card')===canvas)drawCard(rows,order);},{once:true});
+    text('Vetal Shop',180,113,51,'white',515);
+    text(list?t('Price list','Прайс-лист')+'  /  '+method():order.title,55,229,54,'white',list?956:705);
+    if(order){
+      const [back,front]=[['#fff1cf','#864900'],['#dbebff','#1256ac'],['#d7fbe7','#086540'],['#ffe2e8','#a72749']][draft.stage];
+      rect(775,172,250,70,35,back);
+      text(stages()[draft.stage],900,218,32,front,222,'center');
     }
-    rect(56,y+4,888,118,20,'#e9f3ff');
-    label(rows.at(-1)[0],84,y+77,36,ink,250);
-    label(rows.at(-1)[1],906,y+81,52,'#095cc5',560,'right',700);
-    label(disclaimer,500,height-34,26,'#f1f6ff',900,'center',450);
+    // The two semicircles and perforation separate the summary from the details.
+    rect(38,278,1004,height-footerHeight-278,34,'white');
+    c.save();c.beginPath();c.roundRect(38,278,1004,height-footerHeight-278,34);c.clip();
+    for(const x of [38,1042]){c.fillStyle=bg;c.beginPath();c.arc(x,cut,17,0,2*Math.PI);c.fill();}
+    c.restore();
+    if(list){
+      text(acc?t('ACCESSORY','АКСЕССУАР'):t('NET ROBUX','ROBUX НА РУКИ'),84,340,26,muted,400);
+      if(!acc&&!plus)text(t('PASS PRICE','ЦЕНА ПРОПУСКА'),564,340,25,muted,294,'center');
+      text(t('PRICE','ЦЕНА')+'  /  '+currency,996,340,26,muted,280,'right');
+    }else{
+      text(t('CUSTOMER','ПОКУПАТЕЛЬ'),84,335,24,muted,370);
+      text(rows[0][1],84,387,38,ink,540);
+      text(t('ORDER DATE','ДАТА ЗАКАЗА'),996,335,24,muted,330,'right');
+      text(dateLabel(draft.date),996,387,36,ink,310,'right');
+    }
+    content.forEach(([name,value,detail],i)=>{
+      const y=start+i*rowHeight,mid=y+rowHeight/2;
+      rect(84,y,912,2,0,'#e5ecf5');
+      if(list){
+        rect(84,mid-29,59,58,17,tint);
+        text(String(i+1).padStart(2,'0'),114,mid+10,26,accent,50,'center');
+        if(acc&&i===2&&document.documentElement.lang==='ru'){
+          text('Аксессуары',166,mid-4,36,ink,490);
+          text('на самостоятельный выпуск',166,mid+39,31,muted,504);
+        }else text(name,166,mid+13,37,ink,acc?500:240);
+        if(!acc&&!plus)text(detail,564,mid+12,32,muted,230,'center');
+        text(value,996,mid+14,43,accent,306,'right',700);
+      }else{
+        text(name,84,mid+(detail?-4:12),33,detail?ink:muted,detail?590:420);
+        if(detail)text(detail,84,mid+38,29,muted,560);
+        text(value,996,mid+12,36,ink,detail?300:460,'right');
+      }
+    });
+    c.setLineDash([10,10]);c.strokeStyle='#c7d5e6';c.lineWidth=2;
+    c.beginPath();c.moveTo(76,cut);c.lineTo(1004,cut);c.stroke();c.setLineDash([]);
+    if(list){
+      text(acc?t('Price per item','Цена за 1 шт.'):plus?t('Transfer fee 0%','Перевод без комиссии'):t('30% fee included','Комиссия 30% учтена'),84,cut+54,29,muted,490);
+      text(acc?currency:money(rate())+' / 1 000 Robux',996,cut+54,29,accent,420,'right');
+    }else{
+      rect(65,cut+25,950,111,23,tint);
+      text(rows.at(-1)[0],96,cut+96,38,ink,240);
+      text(rows.at(-1)[1],980,cut+99,54,accent,610,'right',700);
+    }
+    if(list){
+      const social=host=>document.querySelector('.socials a[href^="https://'+host+'/"]');
+      const telegram=social('t.me'),discord=social('discord.gg'),group=social('www.roblox.com');
+      function contact(anchor,x,y,color){
+        c.save();
+        c.translate(x,y);
+        c.fillStyle=color;c.beginPath();c.arc(0,0,26,0,2*Math.PI);c.fill();
+        c.scale(1.35,1.35);c.translate(-12,-12);
+        c.fillStyle='white';
+        c.fill(new Path2D(anchor.querySelector('path').getAttribute('d')),'evenodd');
+        c.restore();
+      }
+      const y=height-141;
+      contact(telegram,79,y,'#168bcb');
+      text('@'+telegram.pathname.slice(1),123,y+11,33,'white',385);
+      contact(discord,576,y,'#5865f2');
+      text(discord.host+discord.pathname,620,y+11,33,'white',407);
+      rect(54,y+42,972,2,0,'#ffffff30');
+      contact(group,440,y+84,'#3074df');
+      text(group.title,484,y+95,33,'white',245);
+      return;
+    }
+    const footerY=height-55;
+    c.fillStyle='#47b6ed';c.beginPath();c.arc(79,footerY,23,0,2*Math.PI);c.fill();
+    c.fillStyle='white';c.beginPath();c.moveTo(63,footerY);c.lineTo(93,footerY-12);c.lineTo(87,footerY+13);c.lineTo(76,footerY+5);c.lineTo(86,footerY-6);c.lineTo(72,footerY+3);c.fill();
+    text('@RobloxVetalShop',117,footerY+11,32,'white',355);
+    text(order.disclaimer,1022,footerY+9,25,'#dceaff',528,'right',450);
   }
 
-  function drawPriceList(title,rows,disclaimer){
-    const c=$('card').getContext('2d');
-    const g=c.createLinearGradient(0,0,1000,320);
-    g.addColorStop(0,'#091830');g.addColorStop(.7,'#104594');g.addColorStop(1,'#461f50');
-    c.fillStyle=g;c.fillRect(0,0,1000,940);
-    const logo=document.querySelector('#artwork img');
-    if(logo.naturalWidth)c.drawImage(logo,52,48,128,128);
-    else logo.addEventListener('load',()=>{if($('card')?.getContext('2d')===c)drawPriceList(title,rows,disclaimer);},{once:true});
-    function line(str,x,y,size,color,align='left',max=690){
-      c.textAlign=align;c.fillStyle=color;c.font='600 '+size+'px "Segoe UI",sans-serif';
-      c.fillText(str,x,y,max);
-    }
-    line('Vetal Shop',210,104,54,'white');
-    line(title,210,157,32,'#c7ddff');
-    c.fillStyle='#f6f9ff';c.beginPath();c.roundRect(32,220,936,610,32);c.fill();
-    rows.forEach(([k,v],i)=>{
-        const y=332+i*200;
-        line('0'+(i+1),74,y,28,'#176bf0');
-        const parts=k.split(' на самостоятельный ');
-        line(parts[0],145,y,36,'#102345','left',470);
-        if(parts.length>1)line('на самостоятельный выпуск',145,y+45,31,'#536784','left',460);
-        line(v,925,y,49,'#0865dc','right',300);
-        if(i<2){c.fillStyle='#d9e3f2';c.fillRect(72,y+85,856,2);}
-    });
-    line(disclaimer,500,898,29,'#dae9ff','center',900);
-  }
   let checkedPrice, fromFinder='';
   // Pages has no Node server. Only public identifiers are sent to RoProxy.
   const staticSite=location.hostname.endsWith('.github.io')||location.protocol==='file:';
