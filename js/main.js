@@ -35,7 +35,10 @@ window.parseGamepass=function(text){
   const systemDark=matchMedia('(prefers-color-scheme: dark)');
   const menu=$('themes'), trigger=$('theme');
   let theme=localStorage.getItem('theme');
-  if(!Object.hasOwn(palettes,theme))theme='light';
+  const themeKey='vetalThemes';
+  let savedThemes=JSON.parse(localStorage.getItem(themeKey)||'[]');
+  const selectedTheme=()=>savedThemes.find(x=>x.id===theme);
+  if(!Object.hasOwn(palettes,theme)&&!selectedTheme())theme='light';
   const t = (a,b) => russian ? b : a;
   let timer;
 
@@ -83,48 +86,170 @@ window.parseGamepass=function(text){
     localStorage.setItem('language',t('en','ru'));
     render();
   };
-  function applyTheme(){
-    const palette=theme==='auto'?(systemDark.matches?'dark':'light'):theme;
-    document.documentElement.dataset.theme=palette;
-    document.documentElement.classList.toggle('dark',['dark','violet','lagoon','ember'].includes(palette));
-    $('themeTitle').textContent=t('Appearance','Оформление');
-    trigger.title=t('Theme','Тема')+' · '+t(...palettes[theme]);
-    trigger.setAttribute('aria-label',trigger.title);
-    for(const option of menu.querySelectorAll('button')){
-      option.lastElementChild.textContent=t(...palettes[option.dataset.choice]);
-      option.setAttribute('aria-pressed',String(option.dataset.choice===theme));
+  const root=document.documentElement;
+  const fields={
+    bg:['Background','Фон'],paper:['Cards','Карточки'],ink:['Text','Текст'],
+    muted:['Secondary text','Подписи'],primary:['Buttons','Кнопки'],
+    accent:['Accent','Акцент'],sky:['Glow','Подсветка']
+  };
+  const choices=document.createElement('div'), editor=document.createElement('div');
+  editor.id='themeEditor';editor.hidden=true;
+  menu.append(choices,editor);
+  const hex=value=>value.length===4?'#'+[...value.slice(1)].map(c=>c+c).join(''):value;
+  function luminance(color){
+    const [r,g,b]=color.slice(1).match(/../g).map(pair=>{
+      const n=parseInt(pair,16)/255;
+      return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;
+    });
+    return .2126*r+.7152*g+.0722*b;
+  }
+  function paint(colors){
+    for(const key of Object.keys(fields)){
+      if(colors)root.style.setProperty('--'+key,colors[key]);
+      else root.style.removeProperty('--'+key);
+    }
+    root.style.removeProperty('--onPrimary');
+    if(colors){
+      root.classList.toggle('dark',luminance(colors.paper)<.18);
+      root.style.setProperty('--onPrimary',luminance(colors.primary)>.179?'#000':'#fff');
     }
   }
+  function selectTheme(key){
+    theme=key;
+    localStorage.setItem('theme',theme);
+    applyTheme();
+    toggleMenu(false);
+    trigger.focus({preventScroll:true});
+  }
+  function applyTheme(){
+    const saved=selectedTheme();
+    const palette=saved?'custom':theme==='auto'?(systemDark.matches?'dark':'light'):theme;
+    root.dataset.theme=palette;
+    root.classList.toggle('dark',['dark','violet','lagoon','ember'].includes(palette));
+    paint(saved?.colors);
+    $('themeTitle').textContent=t('Appearance','Оформление');
+    trigger.title=t('Theme','Тема')+' · '+(saved?.name??t(...palettes[theme]));
+    trigger.setAttribute('aria-label',trigger.title);
+    choices.replaceChildren();
+    const create=document.createElement('button');
+    create.className='createTheme';
+    create.textContent=t('+ Create theme','+ Создать тему');
+    create.onclick=()=>editTheme();
+    choices.append(create);
+    for(const item of [...savedThemes,...Object.keys(palettes).map(id=>({id,name:t(...palettes[id])}))]){
+      const row=document.createElement('div'),option=document.createElement('button');
+      row.className='themeRow';
+      option.dataset.choice=item.id;
+      option.innerHTML='<i aria-hidden="true"></i><span></span>';
+      option.lastElementChild.textContent=item.name;
+      option.setAttribute('aria-pressed',String(item.id===theme));
+      option.onclick=()=>selectTheme(item.id);
+      row.append(option);
+      if(item.colors){
+        option.style.setProperty('--sample',item.colors.paper);
+        option.style.setProperty('--stripe',item.colors.primary);
+        const edit=document.createElement('button');
+        edit.textContent='✎';
+        edit.title=t('Edit','Изменить')+' · '+item.name;
+        edit.setAttribute('aria-label',edit.title);
+        edit.onclick=()=>editTheme(item);
+        row.append(edit);
+      }
+      choices.append(row);
+    }
+  }
+  function editTheme(item){
+    const style=getComputedStyle(root);
+    const colors=Object.fromEntries(Object.keys(fields).map(key=>[key,hex(style.getPropertyValue('--'+key).trim())]));
+    Object.assign(colors,item?.colors);
+    menu.classList.add('editing');
+    editor.hidden=false;
+    menu.scrollTop=0;
+    editor.innerHTML='<strong>'+t('Theme editor','Редактор темы')+'</strong><input maxlength="28" required><div class="swatches"></div><small role="status"></small><div class="themeActions"><button></button><button></button></div>';
+    const name=editor.querySelector('input'), status=editor.querySelector('small');
+    name.placeholder=t('Theme name','Название темы');
+    name.setAttribute('aria-label',name.placeholder);
+    name.value=item?.name??t('My theme ','Моя тема ')+(savedThemes.length+1);
+    name.oninput=()=>name.setCustomValidity('');
+    const preview=()=>{
+      paint(colors);
+      const contrast=(a,b)=>{
+        const x=luminance(a),y=luminance(b);
+        return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+      };
+      status.textContent=Math.min(contrast(colors.ink,colors.paper),contrast(colors.ink,colors.bg),contrast(colors.muted,colors.paper),contrast(colors.accent,colors.paper))<4.5?
+        t('Low contrast. Check text readability.','Низкий контраст. Проверьте читаемость текста.'):'';
+    };
+    root.dataset.theme='custom';
+    for(const [key,label] of Object.entries(fields)){
+      const row=document.createElement('div');
+      row.innerHTML='<span></span><input type="text" maxlength="7" required pattern="#?[0-9a-fA-F]{6}"><input type="color">';
+      row.firstChild.textContent=t(...label);
+      const [code,picker]=row.querySelectorAll('input');
+      code.setAttribute('aria-label',t(...label)+' HEX');
+      picker.setAttribute('aria-label',t(...label));
+      picker.value=code.value=colors[key];
+      picker.oninput=()=>{colors[key]=code.value=picker.value;preview();};
+      code.oninput=()=>{
+        if(!code.validity.valid)return;
+        colors[key]=picker.value='#'+code.value.replace('#','');
+        preview();
+      };
+      editor.querySelector('.swatches').append(row);
+    }
+    const [cancel,save]=editor.querySelectorAll('button');
+    cancel.textContent=t('Cancel','Отмена');
+    cancel.onclick=()=>{closeEditor();choices.firstChild.focus();};
+    const commit=(next,key)=>{
+      try{localStorage.setItem(themeKey,JSON.stringify(next));}
+      catch{status.textContent=t('Unable to save','Не удалось сохранить');return;}
+      savedThemes=next;
+      editor.hidden=true;menu.classList.remove('editing');
+      selectTheme(key);
+    };
+    save.textContent=t('Save','Сохранить');
+    save.onclick=()=>{
+      const title=name.value.trim();
+      if(!title||savedThemes.some(x=>x.id!==item?.id&&x.name.toLowerCase()===title.toLowerCase()))
+        name.setCustomValidity(t('Enter a unique name','Введите уникальное название'));
+      for(const field of editor.querySelectorAll('input'))if(!field.reportValidity())return;
+      const entry={name:title,id:item?.id??'custom-'+Date.now(),colors};
+      commit([entry,...savedThemes.filter(x=>x.id!==entry.id)],entry.id);
+    };
+    if(item){
+      const remove=document.createElement('button');
+      remove.textContent=t('Delete theme','Удалить тему');
+      remove.onclick=()=>{
+        if(confirm(t('Delete theme? ','Удалить тему? ')+item.name))
+          commit(savedThemes.filter(x=>x.id!==item.id),item.id===theme?'auto':theme);
+      };
+      editor.append(remove);
+    }
+    preview();name.select();
+  }
+  function closeEditor(){
+    if(editor.hidden)return;
+    editor.hidden=true;
+    menu.classList.remove('editing');
+    applyTheme();
+  }
   function toggleMenu(open){
+    if(!open)closeEditor();
     menu.hidden=!open;
     trigger.setAttribute('aria-expanded',String(open));
     if(open){
-      const selected=menu.querySelector('[aria-pressed=true]');
-      selected.focus({preventScroll:true});
-      menu.scrollTop=selected.offsetTop-(menu.clientHeight-selected.offsetHeight)/2;
+      choices.firstChild.focus({preventScroll:true});
+      menu.scrollTop=0;
     }
   }
-  for(const key of Object.keys(palettes)){
-    const option=document.createElement('button');
-    option.dataset.choice=key;
-    option.innerHTML='<i aria-hidden="true"></i><span></span>';
-    option.onclick=()=>{
-      theme=key;
-      localStorage.setItem('theme',theme);
-      applyTheme();
-      toggleMenu(false);
-      trigger.focus({preventScroll:true});
-    };
-    menu.append(option);
-  }
   trigger.onclick=()=>toggleMenu(menu.hidden);
-  systemDark.addEventListener('change',()=>{if(theme==='auto')applyTheme();});
+  systemDark.addEventListener('change',()=>{if(theme==='auto'&&editor.hidden)applyTheme();});
   document.addEventListener('keydown',e=>{
     if(menu.hidden)return;
     if(e.key==='Escape'){toggleMenu(false);trigger.focus();}
-    if(['ArrowDown','ArrowUp'].includes(e.key)){
+    if(editor.hidden&&['ArrowDown','ArrowUp'].includes(e.key)){
       e.preventDefault();
-      const options=[...menu.querySelectorAll('button')];
+      const options=[...choices.querySelectorAll('button')];
       options[(options.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+options.length)%options.length].focus();
     }
   });

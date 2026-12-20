@@ -1,7 +1,7 @@
 [hidden]{display:none!important}
 .toolnav {display:flex;gap:4px;padding:5px;border-radius:17px;background:var(--paper);box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:20px}
 .toolnav button {flex:1;height:44px;color:var(--muted);font-size:15px}
-.toolnav button[aria-current=page]{background:var(--primary);color:white}
+.toolnav button[aria-current=page]{background:var(--primary);color:var(--onPrimary,white)}
 .toolnav svg {width:18px}
 .hero {height:216px}
 .hero img {max-height:100%;object-fit:contain}
@@ -13,7 +13,7 @@
 #shop .hint,.resultInfo {font-size:14px;line-height:1.55;color:var(--muted);margin:12px 0 0}
 #shop .actions {margin-top:20px;flex-wrap:wrap}
 #shop .actions button {padding:0 12px;min-width:120px}
-#shop .actions button:first-child {background:var(--primary);color:white}
+#shop .actions button:first-child {background:var(--primary);color:var(--onPrimary,white)}
 #shop .primary {margin:0}
 #shop .tabs {margin:0 0 20px}
 #shop pre {font:inherit;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
@@ -55,23 +55,31 @@
 #shop .market {padding:14px 18px;border-radius:14px;background:var(--tint);color:var(--ink);line-height:1.6}
 #shop .market b,#shop .market a,#fallback a,#feedback a {color:var(--accent)}
 .accessfields {display:grid;gap:19px}
+.productEditor {border:1px dashed var(--line);border-radius:14px;min-width:0}
+.productEditor summary {cursor:pointer;color:var(--accent);padding:14px;text-align:center;font-weight:600;list-style:none}
+.productEditor form {padding:0 14px 14px;display:grid;gap:12px}
+.productRow {display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 10px;border-top:1px solid var(--line);padding-top:14px}
+.productRow strong {overflow-wrap:anywhere;min-width:0}
+.productRow span {grid-row:2;color:var(--muted)}
+.productRow button {grid-row:1/3;color:var(--accent);background:var(--tint);padding:10px}
+.productRow button:last-child {font-size:22px;padding:5px 10px;color:var(--muted)}
 .costline span {color:var(--muted);font-weight:500;min-width:34%;white-space:nowrap;font-size:14px}
 #shop summary {cursor:pointer;margin:8px 0}
 #shop .fx:empty {display:none}
 #shop .fx {text-align:right}
 #shop .fields label {min-width:0}
 #shop .fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:620px){
+@media(max-width:780px){
   .shopbar {flex-wrap:wrap;gap:8px}
   .methods {width:100%}
   .methods button {padding:0 4px;flex:auto;font-size:13px}
   #shop .shopbar select {height:36px;font-size:14px;margin-left:auto}
 }
 @media(prefers-reduced-motion:no-preference){
- .tabs button,.methods button,.toolnav button {transition:background .22s,color .22s,box-shadow .22s}
- .tabs button[aria-pressed=true],.toolnav button[aria-current=page],.methods button[aria-pressed=true] {animation:activate .3s ease-out}
- @keyframes activate {from{opacity:.6;transform:scale(.965)}to{opacity:1;transform:scale(1)}}
+ .tabs button[aria-pressed=true],.toolnav button[aria-current=page],.methods button[aria-pressed=true],.productEditor[open] form {animation:activate .35s cubic-bezier(.22,1,.36,1)}
+ @keyframes activate {from{opacity:.7;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
 }
+@media(max-width:465px){.methods {display:grid;grid-template-columns:1fr 1fr}}
 .orderControls {border-top:1px solid var(--line);margin-top:20px;padding-top:20px}
 .orderControls textarea {font:400 15px/1.5 "Segoe UI",sans-serif;color:var(--ink);border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:12px;resize:vertical;min-width:0}
 #shop .ledger {margin-top:22px}

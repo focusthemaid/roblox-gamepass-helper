@@ -215,9 +215,9 @@ footer b {font-weight:600}
 [data-choice=ember]{--sample:#241f20;--stripe:#ff996d}
 [data-choice=auto]{--sample:#fff;--stripe:#17253e}
 @media(prefers-reduced-motion:no-preference){
-  #themes {animation:themeOpen .17s ease-out}
+  #themes {animation:themeOpen .27s cubic-bezier(.22,1,.36,1)}
   .hero img {transition:filter .25s ease}
-  body,header,section,.toolnav,input,.methods {transition:background-color .2s,color .2s,border-color .2s}
+  body,header,section,.toolnav,input,.methods,select,textarea,.cartRow,button,.tabs {transition:background-color .32s ease,color .28s ease,border-color .32s ease,transform .24s ease,box-shadow .3s ease}
   @keyframes themeOpen {from{opacity:0;transform:translateY(-5px)}}
 }
 .seasonArt,.seasonFX {inset:0;width:100%;height:100%;pointer-events:none}
@@ -231,6 +231,35 @@ footer b {font-weight:600}
 .seasonOptions input:checked {background:var(--primary)}
 .seasonOptions input:before {content:"";display:block;width:16px;height:16px;border-radius:50%;background:white;margin:3px}
 .seasonOptions input:checked:before {transform:translateX(16px)}
+:root[data-theme=custom] {
+  --line:color-mix(in srgb,var(--ink) 16%,var(--paper));
+  --soft:color-mix(in srgb,var(--bg) 65%,var(--paper));
+  --tint:color-mix(in srgb,var(--accent) 13%,var(--paper));
+}
+.primary,.primary:hover {color:var(--onPrimary,white)}
+#themes {width:min(300px,90vw)}
+#themes .themeRow {display:flex;align-items:center}
+#themes .themeRow span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#themes .themeRow i {flex:none}
+#themes .themeRow button+button {flex:0 0 38px;justify-content:center;font-size:21px;color:var(--muted)}
+#themes .createTheme {background:var(--tint);color:var(--accent);margin-bottom:5px;justify-content:center}
+#themes.editing {background:#f7f8fc;color:#182337;color-scheme:light;padding:16px;border-color:#d6dfe9}
+#themes.editing > :not(#themeEditor) {display:none}
+#themeEditor strong {display:block;margin:0 0 12px}
+#themeEditor input {background:white;color:#182337;border:1px solid #d6dfe9;height:38px;padding:0 10px;font-size:14px;border-radius:10px}
+#themeEditor .swatches {margin:12px 0;display:grid;gap:7px}
+#themeEditor .swatches div {display:grid;grid-template-columns:1fr 88px 38px;align-items:center;gap:8px;font-size:14px}
+#themeEditor input[type=text] {font:13px monospace;text-align:center;padding:0}
+#themeEditor input[type=color] {padding:3px;cursor:pointer}
+#themeEditor input::-webkit-color-swatch-wrapper {padding:0}
+#themeEditor input::-webkit-color-swatch {border:0;border-radius:7px}
+#themeEditor small:empty {display:none}
+#themeEditor small:not(:empty) {display:block;color:#843808;background:#fff0d7;white-space:normal;border-radius:10px;margin:10px 0;line-height:1.4}
+#themeEditor .themeActions {display:flex;gap:8px}
+#themes #themeEditor button {justify-content:center;background:#e6ebf4;color:#182337;height:40px;font-size:14px;padding:0 6px}
+#themes #themeEditor .themeActions button:last-child {background:#1263d5;color:white}
+#themes #themeEditor > button {color:#bc3232;background:none;margin-top:5px}
+@media(prefers-reduced-motion:reduce){button,button:active {transition:none;transform:none}}
 @media(prefers-reduced-motion:no-preference){.seasonOptions input:before{transition:transform .18s}}
 @media(max-width:850px){.seasonBadge{font-size:12px;margin-bottom:5px}}
 @media(max-width:560px){.hero:has(.seasonBadge:not([hidden])){height:166px}}

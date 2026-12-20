@@ -5,28 +5,55 @@
   const icons = ['compass','ticket','globe','robux','bag','copy'];
   const tabs = () => [t('Home','Главная'),t('Checker','Проверка'),t('Finder','Поиск'),t('Price list','Прайс'),t('Order','Заказ'),t('Receipt','Квитанция')];
   const state = {rate:localStorage.getItem('shopRate')||'',amount:'1000',buyer:'',pass:'',checkId:'',player:'',reference:'VS-'+Date.now().toString().slice(-8)};
-    const floors=[1250,1050,550];
+  const floors=[1250,1050,550];
+  const clothing=()=>category==='clothing';
+  const isGoods=key=>key==='accessories'||key==='clothing';
+  const catalogKey=()=>clothing()?'vetalClothingItems':'vetalCustomItems';
+  const readCatalog=()=>JSON.parse(localStorage.getItem(catalogKey())||'[]');
+  const catalog=()=>[
+    ...names().map((name,item)=>({item,name})),
+    ...custom
+  ];
+  const lineName=(r,key=category)=>r.name??names(key)[r.item]??custom.find(x=>x.item===r.item)?.name;
+  function saveCatalog(next){
+    try{localStorage.setItem(catalogKey(),JSON.stringify(next));}
+    catch{alert(t('Unable to save the catalog.','Не удалось сохранить каталог.'));return false;}
+    custom=next;
+    return true;
+  }
   const accessories=floors.map((min,i)=>Math.max(min,Number(localStorage.getItem('accessory'+i))||0));
-  const names=()=>[t('Head accessories','Аксессуары на голову'),t('Body accessories','Аксессуары на тело'),t('Self-published accessories','Аксессуары на самостоятельный выпуск')];
+  const names=(key=category)=>key==='clothing'?[t('Clothing','Одежда')]:[t('Head accessories','Аксессуары на голову'),t('Body accessories','Аксессуары на тело'),t('Self-published accessories','Аксессуары на самостоятельный выпуск')];
   const symbols={RUB:'₽',USD:'$',EUR:'€'};
   let currency=localStorage.getItem('currency')||'RUB';
   if(!Object.hasOwn(symbols,currency))currency='RUB';
   let market={},fx={RUB:1,USD:83.4458,EUR:89.3788},fxDate='2026-12-19';
   let category=localStorage.getItem('category')||'accessories';
-  if(!['accessories','plus','pass'].includes(category))category='accessories';
+  if(!['accessories','clothing','plus','pass'].includes(category))category='accessories';
+  let custom=readCatalog();
+  let clothingPrice=Number(localStorage.getItem('clothingPrice'))||250;
   const unit=()=>symbols[currency];
   const convert=rub=>Math.round(rub/fx[currency]*100)/100;
-  const minPrice=i=>Math.ceil(floors[i]*100/fx[currency])/100;
-  const itemPrice=i=>Math.max(minPrice(i),convert(accessories[i]));
+  const minPrice=i=>clothing()?0.01:Math.ceil(floors[i]*100/fx[currency])/100;
+  function itemPrice(i){
+    if(clothing()&&i===0)return Math.max(.01,convert(clothingPrice));
+    if(i<floors.length)return Math.max(minPrice(i),convert(accessories[i]));
+    const product=custom.find(x=>x.item===i)??activeLines().find(x=>x.item===i);
+    return Math.max(0.01,convert(product.rub));
+  }
   const keyRate=()=>category==='plus'?'plusRate':'shopRate';
   const readRate=()=>{
     const rub=Number(localStorage.getItem(keyRate())?.replace(',','.'));
     state.rate=rub>0?String(convert(rub)):'';
   };
   readRate();
-  const method=()=>category==='plus'?'Roblox Plus':category==='pass'?t('Gamepass','Геймпасс'):t('Accessories','Аксессуары');
+  const method=()=>clothing()?t('Clothing','Одежда'):category==='plus'?'Roblox Plus':category==='pass'?t('Gamepass','Геймпасс'):t('Accessories','Аксессуары');
   function choose(key){
-    category=key;
+    if(key!==category){
+      if(isGoods(category))carts[category]=cart;
+      category=key;
+      custom=readCatalog();
+      cart=carts[key]??[{item:0,quantity:'1'}];
+    }
     localStorage.setItem('category',key);
     readRate();
   }
@@ -35,9 +62,9 @@
     bar.className='shopbar';
     const group=document.createElement('div');
     group.className='methods';
-    ['accessories','plus','pass'].forEach((key,i)=>{
+    ['accessories','clothing','plus','pass'].forEach((key,i)=>{
       const b=document.createElement('button');
-      b.textContent=[t('Accessories','Аксессуары'),'Roblox Plus',t('Gamepass','Геймпасс')][i];
+      b.textContent=[t('Accessories','Аксессуары'),t('Clothing','Одежда'),'Roblox Plus',t('Gamepass','Геймпасс')][i];
       b.setAttribute('aria-pressed',category===key);
       b.onclick=()=>{choose(key);render();};
       group.append(b);
@@ -77,34 +104,106 @@
     }catch{market={};}
     showMarket();
   }
+  function productEditor(parent,onSave){
+    const panel=document.createElement('details');
+    panel.className='productEditor';
+    panel.innerHTML='<summary>'+t('+ Create custom item','+ Создать свою позицию')+'</summary>'+
+      '<form><label>'+t('Name','Название')+'<input name="title" required maxlength="48" placeholder="'+(clothing()?t('e.g. Hoodie','Например, худи'):t('e.g. Backpack','Например, рюкзак'))+'"></label>'+
+      '<label>'+t('Unit price','Цена за штуку')+' · '+unit()+'<input name="price" type="number" required min="0.01" step="0.01"></label>'+
+      '<button class="addLine">'+t('Add','Добавить')+'</button></form>';
+    parent.append(panel);
+    const form=panel.querySelector('form'),title=form.elements.title,price=form.elements.price;
+    const submit=form.querySelector('button');
+    let editing=null;
+    title.oninput=()=>title.setCustomValidity('');
+    panel.ontoggle=()=>{
+      if(!panel.open){
+        editing=null;form.reset();title.setCustomValidity('');
+        submit.textContent=t('Add','Добавить');
+      }
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const name=title.value.trim().replace(/\s+/g,' ');
+      if(!name||catalog().some(x=>x.item!==editing?.item&&x.name.toLowerCase()===name.toLowerCase())){
+        title.setCustomValidity(name?t('Item already exists','Такая позиция уже есть'):t('Enter a name','Введите название'));
+        title.reportValidity();return;
+      }
+      const item=editing?.item??Date.now();
+      const rub=editing&&itemPrice(item)===price.valueAsNumber?editing.rub:price.valueAsNumber*fx[currency];
+      const product={item,name,rub};
+      if(!saveCatalog(editing?custom.map(x=>x.item===item?product:x):[...custom,product]))return;
+      panel.open=false;
+      onSave(item);
+    };
+    return product=>{
+      editing=product;panel.open=true;
+      title.value=product.name;title.setCustomValidity('');
+      price.value=itemPrice(product.item);
+      submit.textContent=t('Save','Сохранить');
+      title.focus();
+    };
+  }
   function accessoryList(){
-    grid(heading(1,t('Accessories','Аксессуары'))+
-      '<div class="accessfields">'+names().map((name,i)=>'<label>'+name+'<div class="costline"><input id="cost'+i+'" type="number" step="0.01" min="'+minPrice(i)+'" value="'+itemPrice(i)+'"><span>'+t('Min. ','От ')+money(minPrice(i))+'</span></div></label>').join('')+'</div>'+
+    grid(heading(1,method())+
+      '<div class="accessfields">'+names().map((name,i)=>'<label>'+name+'<div class="costline"><input id="cost'+i+'" type="number" step="0.01" min="'+minPrice(i)+'" value="'+itemPrice(i)+'"><span>'+(clothing()?t('Per item','За 1 шт.'):t('Min. ','От ')+money(minPrice(i)))+'</span></div></label>').join('')+'</div>'+
       '<div class="hint" id="notice" role="status">'+t('Edits are saved in this browser.','Изменения сохраняются в браузере.')+'</div>'+
       '<div class="actions"><button id="saveList">'+t('Save PNG','Скачать PNG')+'</button><button id="resetList">'+t('Reset prices','Сбросить цены')+'</button></div><div id="fallback" class="hint"></div>',
       heading(5,t('Price list preview','Прайс для клиентов'))+'<canvas id="card" width="1000" height="940"></canvas>');
     const refresh=()=>{
-      const rows=names().map((name,i)=>[name,money(itemPrice(i))]);
+      const rows=catalog().map(({name,item})=>[name,money(itemPrice(item))]);
       drawCard(rows);
       $('fallback').replaceChildren();
     };
-    floors.forEach((min,i)=>{
+    (clothing()?[0]:floors).forEach((min,i)=>{
       const field=$('cost'+i);
       field.oninput=()=>{
         if(field.validity.valid && field.valueAsNumber>=minPrice(i)){
-          accessories[i]=field.valueAsNumber===minPrice(i)?min:field.valueAsNumber*fx[currency];
-          localStorage.setItem('accessory'+i,accessories[i]);
+          if(clothing()){
+            clothingPrice=field.valueAsNumber*fx[currency];
+            localStorage.setItem('clothingPrice',clothingPrice);
+          }else{
+            accessories[i]=field.valueAsNumber===minPrice(i)?min:field.valueAsNumber*fx[currency];
+            localStorage.setItem('accessory'+i,accessories[i]);
+          }
           $('notice').textContent=t('Saved','Сохранено');
           refresh();
         }else $('notice').textContent=t('Minimum price: ','Минимальная цена — ')+money(minPrice(i));
       };
       field.onblur=()=>field.value=itemPrice(i);
     });
+    const fields=document.querySelector('.accessfields');
+    const edit=productEditor(fields,()=>render());
+    custom.forEach(product=>{
+      const row=document.createElement('div');
+      row.className='productRow';
+      const label=document.createElement('strong');
+      label.textContent=product.name;
+      const price=document.createElement('span');
+      price.textContent=money(itemPrice(product.item));
+      const change=document.createElement('button'),remove=document.createElement('button');
+      change.textContent=t('Edit','Изменить');
+      change.onclick=()=>edit(product);
+      remove.textContent='×';
+      remove.setAttribute('aria-label',t('Remove ','Удалить ')+product.name);
+      remove.onclick=()=>{
+        if(!confirm(t('Remove from price list? ','Убрать из прайса? ')+product.name))return;
+        if(!saveCatalog(custom.filter(x=>x.item!==product.item)))return;
+        if(!activeLines().some(x=>x.item===product.item)){
+          cart=cart.filter(x=>x.item!==product.item);
+          if(!cart.length)cart=[{item:0,quantity:'1'}];
+        }
+        render();
+      };
+      row.append(label,price,change,remove);
+      fields.insertBefore(row,fields.lastElementChild);
+    });
     $('resetList').onclick=()=>{
-      floors.forEach((v,i)=>{accessories[i]=v;localStorage.removeItem('accessory'+i);});
+      if(clothing()){clothingPrice=250;localStorage.removeItem('clothingPrice');}
+      else floors.forEach((v,i)=>{accessories[i]=v;localStorage.removeItem('accessory'+i);});
       render();
     };
-    $('saveList').onclick=()=>savePNG('Vetal-Accessories-'+currency,'fallback');
+    $('saveList').onclick=()=>savePNG((clothing()?'Vetal-Clothing-':'Vetal-Accessories-')+currency,'fallback');
     refresh();
   }
   function savePNG(filename,node){
@@ -176,12 +275,12 @@
     });
     $('home').hidden=current!=='home';
     $('shop').innerHTML='';
-    if(current==='prices')category==='accessories'?accessoryList():prices();
+    if(current==='prices')isGoods(category)?accessoryList():prices();
     if(['order','receipt'].includes(current))order();
     if(['check','find'].includes(current))lookup();
     if(['prices','order','receipt'].includes(current))toolbar();
     const panel=current==='home'?$('home'):$('shop').querySelector('.grid');
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)panel.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:270,easing:'ease-out'});
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)panel.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:360,easing:'cubic-bezier(.22,1,.36,1)'});
   }
   function grid(left,right){
     $('shop').innerHTML='<div class="grid"><section>'+left+'</section><section>'+right+'</section></div>';
@@ -207,7 +306,7 @@
   const rateNote=()=>'<div class="hint market" id="benchmark"></div>'+hint(t('Set your own rate. It is saved in this browser.','Укажите свой курс. Он сохранится в этом браузере.'));
   const createLabel=()=>t('Create order','К заказу');
   function startOrder(n,pass='',buyer=''){
-    active=null;draft=fresh();
+    active=null;draft=fresh();carts={};
     if(pass)choose('pass');
     cart=[{item:0,quantity:'1'}];
     state.amount=String(n);
@@ -266,53 +365,63 @@
     select.dataset.stage=value;
     return select;
   }
+  let carts={};
   let cart=[{item:0,quantity:'1'}];
   function savedLines(row){
-    if(row?.category!=='accessories')return [];
+    if(!row||!isGoods(row.category))return [];
     return row.items??[{item:row.item,quantity:row.quantity??1,unitPrice:row.unitPrice??row.total}];
   }
+  const activeLines=()=>active?.category===category?savedLines(active):[];
   function lineItems(){
-    const saved=active?.currency===currency?savedLines(active):[];
+    const saved=active?.currency===currency?activeLines():[];
     return cart.map(({item,quantity})=>{
       const unitPrice=saved.find(r=>r.item===item)?.unitPrice??itemPrice(item);
       const count=/^\d+$/.test(quantity)&&+quantity<=10000000?Number(quantity):0;
-      return {item,quantity:count,unitPrice,cents:Math.round(unitPrice*100)*count};
+      const product=activeLines().find(x=>x.item===item)??custom.find(x=>x.item===item);
+      return {item,quantity:count,unitPrice,cents:Math.round(unitPrice*100)*count,
+        ...(item>=floors.length?{name:product.name,rub:product.rub}:{})};
     });
   }
   const accessoryTotal=()=>lineItems().reduce((sum,r)=>sum+r.cents,0)/100;
   function editLines(refresh){
     const box=$('cart');
     box.replaceChildren();
+    const options=catalog();
+    for(const line of activeLines()){
+      if(line.name&&!options.some(x=>x.item===line.item))options.push(line);
+    }
+    const available=options.filter(x=>!cart.some(r=>r.item===x.item));
     cart.forEach((entry,index)=>{
       const row=document.createElement('div');
       row.className='cartRow';
       row.innerHTML='<div class="cartTop"><select></select><button type="button">×</button></div><div class="cartBottom"><label>'+t('Quantity','Количество')+'<input type="number" min="1" max="10000000" step="1"></label><div><span></span><strong></strong></div></div>';
       const select=row.querySelector('select'),remove=row.querySelector('button'),qty=row.querySelector('input');
-      select.setAttribute('aria-label',t('Accessory ','Аксессуар ')+(index+1));
-      names().forEach((name,i)=>{
-        if(entry.item===i||!cart.some(x=>x.item===i))select.add(new Option(name,i,false,entry.item===i));
+      select.setAttribute('aria-label',(clothing()?t('Clothing item ','Предмет одежды '):t('Accessory ','Аксессуар '))+(index+1));
+      options.forEach(({name,item})=>{
+        const label=activeLines().find(x=>x.item===item)?.name??name;
+        if(entry.item===item||!cart.some(x=>x.item===item))select.add(new Option(label,item,false,entry.item===item));
       });
       select.onchange=()=>{entry.item=Number(select.value);editLines(refresh);};
       remove.hidden=cart.length===1;
-      remove.setAttribute('aria-label',t('Remove ','Убрать ')+names()[entry.item]);
+      remove.setAttribute('aria-label',t('Remove ','Убрать ')+select.selectedOptions[0].text);
       remove.onclick=()=>{cart.splice(index,1);editLines(refresh);};
       qty.value=entry.quantity;
-      qty.setAttribute('aria-label',t('Quantity','Количество')+' · '+names()[entry.item]);
+      qty.setAttribute('aria-label',t('Quantity','Количество')+' · '+select.selectedOptions[0].text);
       qty.oninput=()=>{entry.quantity=qty.value;refresh();};
       box.append(row);
     });
     const add=document.createElement('button');
     add.className='addLine';
-    add.textContent=t('+ Add accessory','+ Добавить аксессуар');
-    add.hidden=cart.length>=names().length;
-    add.onclick=()=>{
-      const next=names().findIndex((_,i)=>!cart.some(x=>x.item===i));
-      if(next<0)return;
-      cart.push({item:next,quantity:'1'});
+    add.textContent=clothing()?t('+ Add clothing item','+ Добавить одежду'):t('+ Add accessory','+ Добавить аксессуар');
+    add.hidden=!available.length;
+    const appendItem=item=>{
+      cart.push({item,quantity:'1'});
       editLines(refresh);
       box.querySelector('.cartRow:last-of-type select').focus();
     };
+    add.onclick=()=>appendItem(available[0].item);
     box.append(add);
+    productEditor(box,appendItem);
     refresh();
   }
 
@@ -320,14 +429,16 @@
     active=row;
     draft=row?{...row.meta}:fresh();
     selected=row?.selected||null;
-    cart=row?.category==='accessories'?savedLines(row).map(r=>({item:r.item,quantity:String(r.quantity)})):[{item:0,quantity:'1'}];
+    carts={};
+    if(row){category=row.category;custom=readCatalog();}
+    cart=isGoods(row?.category)?savedLines(row).map(r=>({item:r.item,quantity:String(r.quantity)})):[{item:0,quantity:'1'}];
     state.reference=row?.reference||'VS-'+Date.now().toString().slice(-9);
     state.buyer=row?.buyer||'';
     state.pass=row?.pass||'';
 
     state.amount=row?.amount||'1000';
     if(row){
-      category=row.category;currency=row.currency;state.rate=row.rate;
+      currency=row.currency;state.rate=row.rate;
     }else readRate();
     render();
     $('toolnav').scrollIntoView({block:'start'});
@@ -368,7 +479,7 @@
         return detail;
       };
       cell('@'+row.buyer,'#'+row.reference+' · '+dateLabel(row.meta.date));
-      const label=row.category==='accessories'?savedLines(row).map(r=>names()[r.item]+' × '+r.quantity).join(' · '):(row.category==='plus'?'Roblox Plus':t('Gamepass','Геймпасс'))+' · '+row.amount+' R$';
+      const label=isGoods(row.category)?savedLines(row).map(r=>lineName(r,row.category)+' × '+r.quantity).join(' · '):(row.category==='plus'?'Roblox Plus':t('Gamepass','Геймпасс'))+' · '+row.amount+' R$';
       const due=cell(label,row.meta.due?t('Due ','До ')+dateLabel(row.meta.due):'');
       if(row.meta.due&&row.meta.due<today()&&row.meta.stage<2)due.className='error';
       cell(row.total.toLocaleString(t('en-US','ru-RU'),{maximumFractionDigits:2})+' '+symbols[row.currency],'');
@@ -425,8 +536,8 @@
       const row={id:active?.id||crypto.randomUUID(),created:active?.created||Date.now(),updated:Date.now(),
         reference,buyer:state.buyer.trim().replace(/^@/,''),category,currency,rate:state.rate,amount:state.amount,
         pass:category==='pass'?state.pass:'',selected:category==='pass'?selected:null,meta:{...draft},
-        items:category==='accessories'?lineItems():[],
-        total:category==='accessories'?accessoryTotal():Math.round(amount()*Math.round(rate()*100)/1000)/100};
+        items:isGoods(category)?lineItems():[],
+        total:isGoods(category)?accessoryTotal():Math.round(amount()*Math.round(rate()*100)/1000)/100};
       try{localStorage.setItem(historyKey,JSON.stringify([row,...all.filter(r=>r.id!==row.id)]));}
       catch{info.textContent=t('Unable to save. Check browser storage.','Не удалось сохранить. Проверьте хранилище браузера.');return;}
       active=row;save.textContent=t('Save changes','Сохранить изменения');
@@ -439,7 +550,7 @@
   window.addEventListener('storage',e=>{if(e.key===historyKey)paintHistory();});
 
   function order(){
-    const png=current==='receipt',acc=category==='accessories',plus=category==='plus';
+    const png=current==='receipt',acc=isGoods(category),plus=category==='plus';
     const picker='<div class="wide" id="cart"></div>';
     grid(heading(png?5:4,png?t('Receipt Generator','Квитанция'):t('Order Generator','Создание заказа'))+
       '<div class="fields">'+input('buyer',t('Roblox username','Ник Roblox'),'@username')+input('reference',t('Order number','Номер заказа'))+(acc?picker
@@ -482,7 +593,7 @@
           const el=$('cart').querySelectorAll('.cartRow')[i];
           el.querySelector('span').textContent=detail;
           el.querySelector('strong').textContent=subtotal;
-          return [names()[r.item],subtotal,detail];
+          return [lineName(r),subtotal,detail];
         });
         rows.splice(1,5,...lines,[t('Total','Итого'),valid?money(accessoryTotal()):'—']);
       }
@@ -490,7 +601,7 @@
         rows[2]=[t('Method','Способ'),'Roblox Plus'];
         rows[4]=[t('Transfer fee','Комиссия'),'0%'];
       }
-      const title=t('Order','Заказ')+' #'+state.reference.trim();
+      const title=(clothing()?t('Clothing · ','Одежда · '):'')+t('Order','Заказ')+' #'+state.reference.trim();
       const disclaimer=t('Order summary · Not proof of payment','Детали заказа · Не подтверждает оплату');
       text=['Vetal Shop · '+title,dateLabel(draft.date)+' · '+stages()[draft.stage],draft.due?t('Due ','Срок до ')+dateLabel(draft.due):'',...rows.map(([k,v,detail])=>k+': '+(detail?detail+' = ':'')+v),id?link(id):'',id&&staticSite?cardLink(id):'','',disclaimer].join('\n');
       if(!png)$('message').textContent=text;
@@ -512,9 +623,9 @@
   // One canvas layout for customer price lists and order summaries.
   function drawCard(rows,order=null){
     const canvas=$('card'), c=canvas.getContext('2d');
-    const list=!order, acc=category==='accessories', plus=category==='plus';
+    const list=!order, acc=isGoods(category), plus=category==='plus';
     const ink='#10223c',muted='#52667f';
-    const [accent,glow,tint]=acc?['#5942ce','#7539ec','#efeaff']:
+    const [accent,glow,tint]=clothing()?['#a12866','#d24287','#fce8f2']:acc?['#5942ce','#7539ec','#efeaff']:
       plus?['#007367','#00a894','#dcf8f2']:['#105bce','#1677ef','#e4efff'];
     const content=list?rows:rows.slice(1,-1);
     const rowHeight=list?(acc?149:108):(acc?128:91);
@@ -560,7 +671,7 @@
     for(const x of [38,1042]){c.fillStyle=bg;c.beginPath();c.arc(x,cut,17,0,2*Math.PI);c.fill();}
     c.restore();
     if(list){
-      text(acc?t('ACCESSORY','АКСЕССУАР'):t('NET ROBUX','ROBUX НА РУКИ'),84,340,26,muted,400);
+      text(clothing()?t('CLOTHING','ОДЕЖДА'):acc?t('ACCESSORY','АКСЕССУАР'):t('NET ROBUX','ROBUX НА РУКИ'),84,340,26,muted,400);
       if(!acc&&!plus)text(t('PASS PRICE','ЦЕНА ПРОПУСКА'),564,340,25,muted,294,'center');
       text(t('PRICE','ЦЕНА')+'  /  '+currency,996,340,26,muted,280,'right');
     }else{
@@ -575,7 +686,7 @@
       if(list){
         rect(84,mid-29,59,58,17,tint);
         text(String(i+1).padStart(2,'0'),114,mid+10,26,accent,50,'center');
-        if(acc&&i===2&&document.documentElement.lang==='ru'){
+        if(acc&&!clothing()&&i===2&&document.documentElement.lang==='ru'){
           text('Аксессуары',166,mid-4,36,ink,490);
           text('на самостоятельный выпуск',166,mid+39,31,muted,504);
         }else text(name,166,mid+13,37,ink,acc?500:240);
